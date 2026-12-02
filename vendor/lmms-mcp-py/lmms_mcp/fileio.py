@@ -43,8 +43,26 @@ def read_file(path: str | Path) -> ET.Element:
     return root
 
 
+def _indent(element: ET.Element, level: int = 0, space: str = "  ") -> None:
+    """缩进 XML（PATCH，见 ../PATCHES.md）。
+
+    上游使用 ET.indent（3.9+ API），Python 3.8 上保存工程即抛 AttributeError。
+    此处统一使用自带实现——各 Python 版本输出一致（fixed），不按版本分叉。
+    """
+    pad = "\n" + level * space
+    if len(element):
+        if not (element.text or "").strip():
+            element.text = pad + space
+        for child in element:
+            _indent(child, level + 1, space)
+        if not (child.tail or "").strip():
+            child.tail = pad
+    elif level and not (element.tail or "").strip():
+        element.tail = pad
+
+
 def serialize(root: ET.Element) -> str:
-    ET.indent(root, space="  ")
+    _indent(root, space="  ")
     return _HEADER + ET.tostring(root, encoding="unicode") + "\n"
 
 

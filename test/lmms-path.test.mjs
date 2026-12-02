@@ -84,6 +84,17 @@ test("PATH 未命中 → 未找到，不猜任何默认位置", () => {
   }
 });
 
+test("非绝对显式值只走 PATH：不做 cwd 相对路径猜测（fixed）", () => {
+  const fs = fakeFs([path.join("D:", "bin", "lmms-custom.exe")]);
+  const result = findLmmsExecutable({
+    configured: "lmms-custom",
+    env: { PATH: path.join("D:", "bin") },
+    exists: fs.exists,
+    platform: WIN,
+  });
+  assert.deepEqual(result, { path: path.join("D:", "bin", "lmms-custom.exe"), found: true });
+});
+
 test("非 win32 平台查裸命令名 lmms", () => {
   const fs = fakeFs(["/usr/bin/lmms"]);
   const result = findLmmsExecutable({

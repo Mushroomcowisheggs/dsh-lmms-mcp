@@ -3,6 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
+import os from "node:os";
+import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { startStdioClient } from "./stdio-client.mjs";
 
@@ -14,10 +16,12 @@ function pythonCommand() {
   return process.env.PYTHON ?? "python";
 }
 
-async function withClient(run) {
+async function withClient(run, env = {}) {
   let client;
   try {
-    client = startStdioClient(pythonCommand(), [ENTRY]);
+    client = startStdioClient(pythonCommand(), [ENTRY], {
+      env: { ...process.env, ...env },
+    });
   } catch (error) {
     return { skipped: `python spawn 不可用：${error.message}` };
   }
@@ -97,6 +101,14 @@ test("shim 握手 + 工具面 + 真实编辑调用", async (t) => {
     assert.equal(missing.result.isError, true);
     assert.match(missing.result.content[0].text, /required|missing/i);
 
+    // 类型强制是明确值或明确错误：坏数字串不静默穿透
+    const badType = await client.request("tools/call", {
+      name: "add_notes",
+      arguments: { track: "Bass", sequence: "C4:1", bar: "not-a-number" },
+    });
+    assert.equal(badType.result.isError, true);
+    assert.match(badType.result.content[0].text, /must be a number/);
+
     // 资源与提示词
     const resources = (await client.request("resources/list", {})).result.resources;
     assert.deepEqual(resources.map((r) => r.uri).sort(), ["lmms://guide", "lmms://project"]);
@@ -113,14 +125,46 @@ test("shim 握手 + 工具面 + 真实编辑调用", async (t) => {
   if (result?.skipped) t.skip(result.skipped);
 });
 
-test("协议版本协商：未知版本降级到 2025-06-18", async (t) => {
+test("协议版本固定 2025-06-18：不回显、不降级（fixed）", async (t) => {
   const result = await withClient(async (client) => {
-    const response = await client.request("initialize", {
-      protocolVersion: "1999-01-01",
-      capabilities: {},
-      clientInfo: { name: "x", version: "0" },
-    });
-    assert.equal(response.result.protocolVersion, "2025-06-18");
+    for (const requested of ["1999-01-01", "2026-07-28"]) {
+      const response = await client.request("initialize", {
+        protocolVersion: requested,
+        capabilities: {},
+        clientInfo: { name: "x", version: "0" },
+      });
+      assert.equal(response.result.protocolVersion, "2025-06-18", `请求 ${requested} 时必须回固定版本`);
+    }
   });
   if (result?.skipped) t.skip(result.skipped);
+});
+
+test("LMMS 数据树存在时的插件清单路径（3.8 兼容回归）", async (t) => {
+  // 覆盖 lmms_env 的两处插件扫描（version 嗅探 + 可用性清单）：上游 str.removeprefix
+  // 是 3.9+ API，曾在「LMMS 被找到」分支炸掉 add_instrument_track（见 PATCHES.md）。
+  const fixture = await mkdtemp(path.join(os.tmpdir(), "dsh-lmms-fixture-"));
+  await mkdir(path.join(fixture, "plugins"), { recursive: true });
+  await writeFile(path.join(fixture, "lmms.exe"), "");
+  await writeFile(path.join(fixture, "plugins", "liblb302.dll"), "");
+  await writeFile(path.join(fixture, "plugins", "libzynaddsubfx.dll"), "");
+  await mkdir(path.join(fixture, "projects"), { recursive: true });
+  try {
+    const result = await withClient(async (client) => {
+      await client.request("tools/call", {
+        name: "new_project",
+        arguments: { name: "fixture-test", tempo: 100 },
+      });
+      const added = await client.request("tools/call", {
+        name: "add_instrument_track",
+        arguments: { name: "Bass", instrument: "lb302" },
+      });
+      assert.notEqual(added.result.isError, true, added.result.content?.[0]?.text);
+    }, {
+      LMMS_EXECUTABLE: path.join(fixture, "lmms.exe"),
+      LMMS_PROJECTS_DIR: path.join(fixture, "projects"),
+    });
+    if (result?.skipped) t.skip(result.skipped);
+  } finally {
+    await rm(fixture, { recursive: true, force: true });
+  }
 });

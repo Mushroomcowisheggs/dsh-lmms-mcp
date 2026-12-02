@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.0.3 — 2026-06
+
+确定性化（fixed behavior，去除静默 fallback）：
+
+- **挂载时序**：去掉 30 秒超时兜底竞态——挂载完成才放行手势当步，`lmms_status` 与双引擎工具
+  **必然在 `/lmms` 当拍可见**，不再有"晚一拍"。
+- **`LMMS_EXECUTABLE` 传确定值**：找到给真实路径；未找到给空串（渲染类工具明确失败），
+  不再兜底成裸 `lmms` 命令名。
+- **显式配置不做 cwd 相对路径猜测**：绝对路径只查存在性，非绝对值一律按命令名走 PATH。
+- **shim 确定性化**（`vendor/lmms-mcp-py/mcp/`）：协议版本固定 `2025-06-18`（不回显、不降级）；
+  未知/缺失注解在注册期硬错（不再静默给空 schema）；非 JSON 默认值硬错；坏数字参数明确报错
+  （不静默穿透）；JSON 解析失败按 JSON-RPC `parse error` 确定性应答；版本号取真实值不兜底 `"0"`。
+- **Python 3.8 兼容补丁**（`vendor/lmms-mcp-py/PATCHES.md`）：`lmms_env.py` 两处
+  `str.removeprefix`（3.9+ API）改为等价 helper——修复"LMMS 被找到后"
+  `add_instrument_track` 等调用在 3.8 上抛 `AttributeError` 的崩溃。
+- 回归测试：协议固定版本、坏参数类型、假 LMMS 目录树下的插件清单路径、PATH-only 显式解析。
+
 ## 1.0.2 — 2026-06
 
 - **修复 `lmmsFound: false` 假阴性**：LMMS 发现原先写死了「默认安装位置」（`C:/Program Files/LMMS/lmms.exe`），

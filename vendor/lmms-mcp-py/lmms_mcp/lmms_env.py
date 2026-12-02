@@ -84,9 +84,18 @@ def version() -> str | None:
     base = exe.resolve().parent
     for folder in (base / "plugins", base.parent / "lib" / "lmms", base.parent / "lib64" / "lmms"):
         if folder.is_dir():
-            names = {f.stem.lower().removeprefix("lib") for f in folder.iterdir()}
+            names = {_strip_lib_prefix(f.stem.lower()) for f in folder.iterdir()}
             return "1.3" if names & {"slicert", "lomm", "compressor", "dispersion"} else "1.2"
     return None
+
+
+def _strip_lib_prefix(name: str) -> str:
+    """剥离 'lib' 前缀（PATCH，见 ../PATCHES.md）。
+
+    上游此处使用 str.removeprefix（3.9+ API），在 Python 3.8 上于插件清单
+    扫描路径抛 AttributeError；本 helper 提供等价实现，保持 3.8 兼容。
+    """
+    return name[3:] if name.startswith("lib") else name
 
 
 def default_target() -> str:
@@ -201,7 +210,7 @@ def get_installed_plugins() -> set[str]:
             for entry in entries:
                 if not entry.is_file() or Path(entry.name).suffix.lower() not in PLUGIN_EXTENSIONS:
                     continue
-                name = Path(entry.name).stem.lower().removeprefix("lib")
+                name = _strip_lib_prefix(Path(entry.name).stem.lower())
                 if name:
                     found.add(name)
     return found

@@ -5,8 +5,12 @@ stands in for the ``mcp`` SDK so the server runs on a bare Python stdlib.
 Python 3.8+ (tested on 3.8.6).
 
 Protocol scope: newline-delimited JSON-RPC 2.0 (MCP stdio transport) with
-``initialize``/``ping``/``tools``/``resources``/``prompts`` methods. One
-request is dispatched at a time (upstream is stateful and single-threaded).
+``initialize``/``ping``/``tools``/``resources``/``prompts`` methods at a pinned
+protocol version (no negotiation, no downgrade). One request is dispatched at a
+time (upstream is stateful and single-threaded).
+
+Fixed behavior throughout: unknown annotations, non-JSON defaults and bad
+argument types are hard errors with explicit messages — no silent fallbacks.
 """
 
 import inspect
@@ -18,8 +22,7 @@ from .exceptions import ToolError  # re-exported for callers that want it here
 
 __all__ = ["FastMCP", "ToolError"]
 
-_KNOWN_PROTOCOLS = ("2024-11-05", "2025-03-26", "2025-06-18", "2026-07-28")
-_FALLBACK_PROTOCOL = "2025-06-18"
+_PROTOCOL_VERSION = "2025-06-18"
 
 _PRIMITIVES = {
     "str": {"type": "string"},
@@ -52,21 +55,26 @@ def _split_unions(text):
 
 
 def _annotation_to_schema(annotation):
-    """Best-effort JSON Schema for one parameter annotation (string or class)."""
+    """JSON Schema for one parameter annotation (string or class).
+
+    Unknown or missing annotations are a hard error at registration (fixed
+    behavior): no silent empty-schema fallback that would hide upstream drift.
+    """
     if annotation is inspect.Parameter.empty:
-        return {}
+        raise ValueError("parameter has no annotation; annotate it explicitly")
     if not isinstance(annotation, str):
         name = getattr(annotation, "__name__", None)
-        return dict(_PRIMITIVES[name]) if name in _PRIMITIVES else {}
+        if name in _PRIMITIVES:
+            return dict(_PRIMITIVES[name])
+        raise ValueError("unhandled annotation class: %r" % (annotation,))
     parts = _split_unions(annotation)
     schemas = []
     for part in parts:
         if part in ("None", "NoneType", "type(None)"):
             continue
         schemas.append(_part_schema(part))
-    schemas = [s for s in schemas if s]
     if not schemas:
-        return {}
+        raise ValueError("annotation has no value type: %r" % annotation)
     if len(schemas) == 1:
         return schemas[0]
     return {"anyOf": schemas}
@@ -78,17 +86,14 @@ def _part_schema(part):
         return dict(_PRIMITIVES[part])
     match = re.match(r"^list\[(.+)\]$", part)
     if match:
-        inner = _annotation_to_schema(match.group(1))
-        return {"type": "array", "items": inner} if inner else {"type": "array"}
+        return {"type": "array", "items": _annotation_to_schema(match.group(1))}
     match = re.match(r"^dict\[[^,]+,\s*(.+)\]$", part)
     if match:
-        inner = _annotation_to_schema(match.group(1))
-        return (
-            {"type": "object", "additionalProperties": inner}
-            if inner
-            else {"type": "object"}
-        )
-    return {}
+        return {
+            "type": "object",
+            "additionalProperties": _annotation_to_schema(match.group(1)),
+        }
+    raise ValueError("unhandled annotation: %r" % part)
 
 
 def _docstring_params(doc):
@@ -115,27 +120,25 @@ def _docstring_params(doc):
 
 
 def _jsonable(value):
+    """Defaults must be JSON values (tuple -> list). Anything else is a hard
+    error at registration: fixed values only, no string-coercion fallback."""
     if value is None or isinstance(value, (str, int, float, bool)):
         return value
-    return str(value)
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(item) for item in value]
+    if isinstance(value, dict):
+        return {str(key): _jsonable(item) for key, item in value.items()}
+    raise TypeError("non-JSON default value: %r" % (value,))
 
 
 def _build_input_schema(fn):
-    try:
-        signature = inspect.signature(fn)
-    except (TypeError, ValueError):
-        return {"type": "object", "properties": {}}
+    signature = inspect.signature(fn)  # let failures propagate: fixed behavior
     doc_params = _docstring_params(inspect.getdoc(fn))
     properties, required = {}, []
     for name, param in signature.parameters.items():
         if param.kind in (param.VAR_POSITIONAL, param.VAR_KEYWORD):
             continue
-        schema = _annotation_to_schema(param.annotation)
-        if not schema and param.default is not inspect.Parameter.empty:
-            default_schema = _annotation_to_schema(type(param.default))
-            if default_schema:
-                schema = default_schema
-        schema = dict(schema)
+        schema = dict(_annotation_to_schema(param.annotation))
         if name in doc_params:
             schema["description"] = doc_params[name]
         if param.default is not inspect.Parameter.empty:
@@ -153,19 +156,20 @@ def _build_input_schema(fn):
     return schema
 
 
-def _coerce(value, schema):
-    """Light coercion so numeric strings from models still land as numbers."""
+def _coerce(name, value, schema):
+    """Declared-type enforcement: numeric strings convert to the declared
+    number type; anything unconvertible is an explicit error (no pass-through)."""
     kind = schema.get("type") if isinstance(schema, dict) else None
     if kind == "integer" and isinstance(value, str):
         try:
             return int(value)
         except ValueError:
-            return value
+            raise ValueError("argument %r must be an integer, got %r" % (name, value))
     if kind == "number" and isinstance(value, str):
         try:
             return float(value)
         except ValueError:
-            return value
+            raise ValueError("argument %r must be a number, got %r" % (name, value))
     return value
 
 
@@ -252,6 +256,11 @@ class FastMCP:
             try:
                 message = json.loads(line.decode("utf-8"))
             except ValueError:
+                # 解析失败确定性应答（JSON-RPC parse error），不静默丢弃。
+                stdout.write(
+                    (json.dumps(_error(None, -32700, "parse error")) + "\n").encode("utf-8")
+                )
+                stdout.flush()
                 continue
             batch = message if isinstance(message, list) else [message]
             responses = []
@@ -289,10 +298,10 @@ class FastMCP:
 
     def _dispatch(self, method, params):
         if method == "initialize":
-            requested = params.get("protocolVersion")
-            protocol = requested if requested in _KNOWN_PROTOCOLS else _FALLBACK_PROTOCOL
             result = {
-                "protocolVersion": protocol,
+                # 固定协议版本：不协商、不回显、不降级（fixed behavior）。
+                # 客户端请求的版本与此不符时按 MCP 规范自行选择是否继续。
+                "protocolVersion": _PROTOCOL_VERSION,
                 "capabilities": {
                     "tools": {"listChanged": False},
                     "resources": {"subscribe": False, "listChanged": False},
@@ -414,10 +423,13 @@ class FastMCP:
             return _tool_error(
                 "missing required argument(s) for %s: %s" % (name, ", ".join(missing))
             )
-        coerced = {
-            key: _coerce(value, properties.get(key, {}))
-            for key, value in arguments.items()
-        }
+        try:
+            coerced = {
+                key: _coerce(key, value, properties.get(key, {}))
+                for key, value in arguments.items()
+            }
+        except ValueError as exc:
+            return _tool_error(str(exc))
         try:
             result = entry["fn"](**coerced)
         except ToolError as exc:
@@ -445,9 +457,7 @@ def _error(request_id, code, message):
 
 
 def _server_version():
-    try:
-        from lmms_mcp import __version__ as version  # noqa: WPS433 (late import by design)
+    # 固定取上游真实版本；导入失败是明确故障，不做 "0" 兜底。
+    from lmms_mcp import __version__  # noqa: WPS433 (late import by design)
 
-        return version
-    except Exception:  # noqa: BLE001
-        return "0"
+    return __version__

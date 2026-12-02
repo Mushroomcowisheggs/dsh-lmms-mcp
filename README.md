@@ -144,7 +144,7 @@ npm run smoke            # 全量；npm run smoke -- py|game 单测一侧
 ## 常见问题（FAQ）
 
 **Q：`/lmms` 之后模型说没有工具？**
-A：先等一步再继续——挂载在手势当步完成，若引擎冷启动较慢，工具从下个请求起可见。让 Agent 调 `lmms_status` 看 `gameEngine`/`editEngine` 是否 `ready`。
+A：挂载是确定性的——挂载完成才放行手势当步，工具必然同拍可见（fixed，无"晚一拍"兜底）。若仍没有：让 Agent 调 `lmms_status` 看 `gameEngine`/`editEngine` 状态，`failed` 按其提示处理，或重启会话重新 `/lmms`。
 
 **Q：`lmms_status` 报 `lmmsFound: false`？**
 A：发现只认显式配置与 PATH（不猜任何默认安装位置）。先确认 `where lmms` 能查到；查不到就装 [LMMS](https://lmms.io/download) 并加入 PATH，或配置 `lmmsExecutable` 指向 `lmms.exe`。不影响纯工程编辑，但渲染/试听不可用。
