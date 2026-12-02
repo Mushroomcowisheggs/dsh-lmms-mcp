@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.2 — 2026-06
+
+- **修复 `lmmsFound: false` 假阴性**：LMMS 发现原先写死了「默认安装位置」（`C:/Program Files/LMMS/lmms.exe`），
+  装在别处（如 D 盘）即使在 PATH 上（`where lmms` 可查）也被误报未安装。现发现**只认显式配置与 PATH**
+  （与 `where lmms` 同语义），**不猜任何默认安装位置**；解析结果同时通过 `LMMS_EXECUTABLE` 显式传给
+  两个引擎，探测目标与引擎执行目标不再漂移。见 `lib/lmms-path.js` 与 `test/lmms-path.test.mjs`。
+
 ## 1.0.1 — 2026-06
 
 - **修复 `/lmms` 后整轮请求失败**：`z.tuple` 转出 draft-07 元组写法的 JSON Schema（`items: [...]`），被

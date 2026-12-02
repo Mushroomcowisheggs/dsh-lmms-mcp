@@ -75,7 +75,7 @@ dsh plugin --profile web add git+https://github.com/Mushroomcowisheggs/dsh-lmms-
 
 ### 第 2 步：准备本机环境
 
-按[环境要求](#环境要求)装好 LMMS（渲染/试听用，Windows 默认位置自动探测）；Python 3.8+ 可选（通用编辑引擎用，**不需要 pip install 任何东西**）。都不在默认位置时用[可选配置](#可选配置)指定。
+按[环境要求](#环境要求)装好 LMMS（渲染/试听用）并加入 PATH——发现只认 PATH 与显式配置，**不猜任何默认安装位置**；Python 3.8+ 可选（通用编辑引擎用，**不需要 pip install 任何东西**）。LMMS 不在 PATH 时用[可选配置](#可选配置)的 `lmmsExecutable` 显式指定。
 
 ### 第 3 步：验证
 
@@ -104,7 +104,7 @@ dsh plugin --profile web add git+https://github.com/Mushroomcowisheggs/dsh-lmms-
     editServerName: lmms         # 通用编辑命名空间
     gameServerName: lmms-game    # 游戏/测量命名空间
     workspace: ''                # 空 = <会话工作目录>/lmms-projects（挂载时创建）
-    lmmsExecutable: ''           # 空 = 自动探测（Windows: C:/Program Files/LMMS/lmms.exe）
+    lmmsExecutable: ''           # 空 = PATH 探测（同 where lmms；不猜任何默认安装位置）
     python: ''                   # 空 = PATH 上的 python；可指绝对路径或 "py -3.8"
     toolCallTimeoutMs: 300000    # 渲染可达数分钟
     env: {}                      # 追加给两个引擎子进程的环境变量
@@ -147,7 +147,7 @@ npm run smoke            # 全量；npm run smoke -- py|game 单测一侧
 A：先等一步再继续——挂载在手势当步完成，若引擎冷启动较慢，工具从下个请求起可见。让 Agent 调 `lmms_status` 看 `gameEngine`/`editEngine` 是否 `ready`。
 
 **Q：`lmms_status` 报 `lmmsFound: false`？**
-A：LMMS 未装在默认位置。安装 [LMMS](https://lmms.io/download)，或配置 `lmmsExecutable` 指向 `lmms.exe`。不影响纯工程编辑，但渲染/试听不可用。
+A：发现只认显式配置与 PATH（不猜任何默认安装位置）。先确认 `where lmms` 能查到；查不到就装 [LMMS](https://lmms.io/download) 并加入 PATH，或配置 `lmmsExecutable` 指向 `lmms.exe`。不影响纯工程编辑，但渲染/试听不可用。
 
 **Q：`editEngine` 报 python 相关错误？**
 A：通用编辑引擎需要 Python 3.8+ 标准库（不需要 pip install）。装 Python 或配置 `python` 指向解释器；没有 Python 时 `mcp__lmms-game__*` 照常可用。
