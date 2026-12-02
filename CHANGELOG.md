@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.5 — 2026-06
+
+- **shim 传输收尾确定性**：会话结束/插件重载掐断 stdio 管道时，服务端曾在 `for line in stdin`
+  抛 `ValueError`/`KeyboardInterrupt` 打出崩溃 traceback。现读/写两端的「对端消失」被定义为
+  stdio 服务端的生命周期终点：**静默收尾、exit 0**；垃圾输入照旧返回 JSON-RPC `parse error`。
+  回归用例见 `test/py-shim.test.mjs`（stdin 关闭 → 静默零退出码）。
+
 ## 1.0.4 — 2026-06
 
 - **子 Agent 继承（subagent / fork）**：直接父会话已挂载时，`agent/created` 在创建解析前把

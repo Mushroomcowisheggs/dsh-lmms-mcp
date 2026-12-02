@@ -249,7 +249,15 @@ class FastMCP:
             raise ValueError("the shim only implements the stdio transport")
         stdin = sys.stdin.buffer
         stdout = sys.stdout.buffer
-        for line in stdin:
+        while True:
+            try:
+                line = stdin.readline()
+            except (OSError, ValueError, KeyboardInterrupt):
+                # 传输被对端收走（会话结束/插件重载/进程回收/ctrl 事件）= stdio 服务端
+                # 的生命周期终点。固定语义：静默收尾、零退出码，绝不打崩溃 traceback。
+                break
+            if not line:
+                break  # EOF：对端正常关闭，同上。
             line = line.strip()
             if not line:
                 continue
@@ -257,10 +265,8 @@ class FastMCP:
                 message = json.loads(line.decode("utf-8"))
             except ValueError:
                 # 解析失败确定性应答（JSON-RPC parse error），不静默丢弃。
-                stdout.write(
-                    (json.dumps(_error(None, -32700, "parse error")) + "\n").encode("utf-8")
-                )
-                stdout.flush()
+                if not _write(stdout, _error(None, -32700, "parse error")):
+                    break
                 continue
             batch = message if isinstance(message, list) else [message]
             responses = []
@@ -271,8 +277,8 @@ class FastMCP:
             if not responses:
                 continue
             payload = responses if isinstance(message, list) else responses[0]
-            stdout.write((json.dumps(payload, ensure_ascii=False) + "\n").encode("utf-8"))
-            stdout.flush()
+            if not _write(stdout, payload):
+                break
 
     def _handle(self, message):
         if not isinstance(message, dict):
@@ -442,6 +448,16 @@ class FastMCP:
 
 class _MethodNotFound(Exception):
     pass
+
+
+def _write(stdout, payload):
+    """写一行 JSON-RPC 应答。对端消失（管道断开）= 传输终点：返回 False 让 run() 收尾。"""
+    try:
+        stdout.write((json.dumps(payload, ensure_ascii=False) + "\n").encode("utf-8"))
+        stdout.flush()
+        return True
+    except (OSError, ValueError):
+        return False
 
 
 def _tool_error(message):

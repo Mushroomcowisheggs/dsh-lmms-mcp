@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import os from "node:os";
+import { spawn } from "node:child_process";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { startStdioClient } from "./stdio-client.mjs";
@@ -167,4 +168,24 @@ test("LMMS 数据树存在时的插件清单路径（3.8 兼容回归）", async
   } finally {
     await rm(fixture, { recursive: true, force: true });
   }
+});
+
+test("传输收尾确定性：stdin 关闭 → 静默 exit 0（无崩溃 traceback）", async (t) => {
+  // 会话结束/插件重载会掐断 stdio 管道：服务端必须把这当作生命周期终点，
+  // 静默零退出码收尾，而不是在 for line in stdin 上抛 ValueError/KeyboardInterrupt。
+  let child;
+  try {
+    child = spawn(pythonCommand(), [ENTRY], { stdio: ["pipe", "pipe", "pipe"] });
+  } catch (error) {
+    t.skip(`python spawn 不可用：${error.message}`);
+    return;
+  }
+  let stderr = "";
+  child.stderr.on("data", (chunk) => {
+    stderr += chunk.toString();
+  });
+  child.stdin.end();
+  const code = await new Promise((resolve) => child.on("exit", resolve));
+  assert.equal(code, 0, `应零退出码收尾，实际 exit=${code}，stderr=${stderr}`);
+  assert.equal(stderr.trim(), "", `stderr 应为空，实际：${stderr}`);
 });
