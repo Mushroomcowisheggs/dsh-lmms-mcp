@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.4 — 2026-06
+
+- **子 Agent 继承（subagent / fork）**：直接父会话已挂载时，`agent/created` 在创建解析前把
+  双引擎 + `lmms_status` 挂载到子 Agent 作用域（serial 监听，确定性），孙链沿血缘递归继承。
+  **触发权仍严格在人**：挂载只能由用户 `/lmms` 手势开启（委派 prompt 非 user 来源，无法伪造触发）；
+  父未挂载 / 根 Agent 一律不挂载；`agent/disposed` 清理簿记防 id 复用误继承。
+  背景：实测子代理不继承 Agent 作用域工具（root 常驻的 unity 工具可见、agent 作用域的 lmms 不可见）。
+
 ## 1.0.3 — 2026-06
 
 确定性化（fixed behavior，去除静默 fallback）：

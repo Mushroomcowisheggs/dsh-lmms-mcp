@@ -37,9 +37,13 @@ function makeCtx() {
   return { ctx, calls };
 }
 
-function makeAgent(cwd) {
+function makeAgent(cwd, headerExtra = {}) {
   const scoped = makeCtx();
-  return { session: { header: { cwd } }, ctx: scoped.ctx, calls: scoped.calls };
+  return {
+    session: { header: { cwd, ...headerExtra } },
+    ctx: scoped.ctx,
+    calls: scoped.calls,
+  };
 }
 
 /** 按 waterfall 语义串起所有 agent/pre-step 监听器并触发一次。 */
@@ -52,6 +56,22 @@ async function firePreStep(calls, { agent, messages }) {
     chain = () => listener(payload, next);
   }
   return chain();
+}
+
+/** 触发 agent/created（serial 监听，逐个 await）。 */
+async function fireCreated(calls, agent) {
+  for (const { event, listener } of calls.listeners) {
+    if (event !== "agent/created") continue;
+    await listener({ agent, source: "fresh" });
+  }
+}
+
+/** 触发 agent/disposed（emit 监听）。 */
+function fireDisposed(calls, agent) {
+  for (const { event, listener } of calls.listeners) {
+    if (event !== "agent/disposed") continue;
+    listener({ agent });
+  }
 }
 
 /** 造一个假 Python 解释器文件（绝对路径只做存在性检查，不 spawn）。 */
@@ -200,6 +220,67 @@ test("lmms_status 结果是 lossless JSON 且带就绪判定", async () => {
     assert.equal(value.workspace, path.join(tmp, "lmms-projects"));
     const text = status.output.render({}, value)[0].text;
     assert.match(text, /mcp__lmms-game__\*/);
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
+
+test("子 Agent 继承：父挂载 → subagent/fork 孙链全挂载", async () => {
+  const tmp = await mkdtemp(path.join(os.tmpdir(), "dsh-lmms-inherit-"));
+  const python = await fakePython(tmp);
+  try {
+    const { ctx, calls } = makeCtx();
+    apply(ctx, { python });
+    const parent = makeAgent(tmp, { id: "s-parent" });
+    await firePreStep(calls, { agent: parent, messages: [userMessage("/lmms 做音乐")] });
+    assert.equal(parent.calls.plugins.length, 2);
+
+    const child = makeAgent(tmp, { id: "s-child", parentSession: "s-parent", origin: "subagent" });
+    await fireCreated(calls, child);
+    assert.equal(child.calls.plugins.length, 2, "子 Agent 应继承挂载");
+    assert.equal(child.calls.tools[0]?.name, "lmms_status");
+
+    const grand = makeAgent(tmp, { id: "s-grand", parentSession: "s-child", origin: "subagent" });
+    await fireCreated(calls, grand);
+    assert.equal(grand.calls.plugins.length, 2, "孙 Agent 应沿血缘链继承");
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
+
+test("父未挂载/根 Agent → 不继承、不挂载（委派 prompt 无法伪造触发）", async () => {
+  const tmp = await mkdtemp(path.join(os.tmpdir(), "dsh-lmms-noinherit-"));
+  const python = await fakePython(tmp);
+  try {
+    const { ctx, calls } = makeCtx();
+    apply(ctx, { python });
+
+    const orphan = makeAgent(tmp, { id: "s-orphan", parentSession: "s-unknown", origin: "subagent" });
+    await fireCreated(calls, orphan);
+    assert.equal(orphan.calls.plugins.length, 0, "父未挂载的子 Agent 不得挂载");
+
+    const root = makeAgent(tmp, { id: "s-root" });
+    await fireCreated(calls, root);
+    assert.equal(root.calls.plugins.length, 0, "根 Agent 不因 created 事件挂载");
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
+
+test("agent/disposed 清理簿记：同 id 复用不误继承", async () => {
+  const tmp = await mkdtemp(path.join(os.tmpdir(), "dsh-lmms-dispose-"));
+  const python = await fakePython(tmp);
+  try {
+    const { ctx, calls } = makeCtx();
+    apply(ctx, { python });
+    const parent = makeAgent(tmp, { id: "s-recycled" });
+    await firePreStep(calls, { agent: parent, messages: [userMessage("/lmms")] });
+    assert.equal(parent.calls.plugins.length, 2);
+    fireDisposed(calls, parent);
+
+    const child = makeAgent(tmp, { id: "s-late", parentSession: "s-recycled", origin: "subagent" });
+    await fireCreated(calls, child);
+    assert.equal(child.calls.plugins.length, 0, "父销毁后不得再有继承");
   } finally {
     await rm(tmp, { recursive: true, force: true });
   }
