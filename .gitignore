@@ -1,0 +1,33 @@
+# 白名单模式：默认忽略一切，只有显式放行的条目才进仓库。
+# 顺序即优先级（后写的胜出）：先全忽略 → 放行目录骨架 → 逐条放行 → 白名单内排除杂项。
+# 注意 git 的硬规则：被排除目录下的文件无法重新包含，所以 !*/ 是放行遍历的前提。
+
+# ---- 默认忽略一切 ----
+*
+!*/
+
+# ---- 放行：包的发布内容 ----
+!/.gitignore
+!/package.json
+!/cordis.patch.yml
+!/README.md
+!/CHANGELOG.md
+!/LICENSE
+!/lib/
+!/lib/**
+!/vendor/
+!/vendor/**
+!/skills/
+!/skills/**
+!/test/
+!/test/**
+!/scripts/
+!/scripts/**
+
+# ---- 白名单内仍需排除的杂项（后写优先，覆盖上面的放行）----
+**/node_modules/
+**/__pycache__/
+*.pyc
+*.pyo
+*.log
+test/dev-*

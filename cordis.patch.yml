@@ -1,0 +1,9 @@
+# dsh-lmms-mcp bundle: registers the LMMS gateway plugin.
+# Applied when a profile lists this bundle. Loads lib/index.js, which stays
+# inert (no model-visible tools) until the user sends the /lmms gesture in a
+# session; it then mounts @deepseek-ai/dsh-mcp-client against both vendored
+# engines inside that agent's scope and registers lmms_status.
+- insert:
+    - id: lmms-mcp
+      name: dsh-lmms-mcp
+      config: {}
