@@ -1,6 +1,6 @@
 {
   "name": "dsh-lmms-mcp",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "DeepSeek Harness 插件：/lmms 指令开启、常态零常驻的 LMMS 音乐工具面——作曲/游戏循环/自测与通用 .mmpz 编辑双引擎，随会话自动挂载卸载",
   "main": "lib/index.js",
   "type": "module",

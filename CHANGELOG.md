@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.1 — 2026-06
+
+- **修复 `/lmms` 后整轮请求失败**：`z.tuple` 转出 draft-07 元组写法的 JSON Schema（`items: [...]`），被
+  OpenAI 系 function calling 的 JSON Schema 2020-12 元校验拒绝。vendored 引擎 3 处 tuple 全部改为
+  `z.array(X).length(2)`（`melody.mjs` 的逐位约束由 `.refine` 保留），补丁记录见
+  `vendor/lmms-mcp-server/PATCHES.md`。
+- 新增 `test/schema-portability.test.mjs` + `test/schema-lint.mjs`：对两个引擎的 `tools/list` 做
+  schema 可移植性 lint（items 不得为数组等），升级 vendored 引擎后的第一道防线。
+
 ## 1.0.0 — 2026-06
 
 首个版本。

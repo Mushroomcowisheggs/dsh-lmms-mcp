@@ -934,7 +934,7 @@ export function register({ tool, z, dsp, root, schemas, moduleGuidance }) {
     files: z.array(z.string().regex(audioPath)).min(1).max(4).optional().describe('Workspace WAV or OGG renders to compare, optionally one folder down. The page is written to the workspace root.'),
     sections: z.array(sectionSchema).max(32).optional().describe('Named sections in song bars counted from zero (the intro starts at bar 0). Lengths default to the next section.'),
     bpm: z.number().min(20).max(400).optional().describe('Tempo for bar display and sections when comparing files. A game folder uses its manifest tempo.'),
-    timeSignature: z.tuple([z.number().int().min(1).max(32), z.number().int().min(1).max(32)]).optional(),
+    timeSignature: z.array(z.number().int().min(1).max(32)).length(2).optional(),
     spectrogram: z.string().regex(pngPath).optional().describe('Workspace PNG, for example from analyze_audio, shown under the player.'),
     title: z.string().min(1).max(120).optional(),
     output: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,79}\.html$/i).optional().describe('Page file name. Defaults to <name>-audition.html.'),

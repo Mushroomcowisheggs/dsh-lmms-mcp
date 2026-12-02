@@ -377,7 +377,7 @@ tool('render_vst3_stems', 'Render named tracks from an editable format 1 MIDI ex
     noteMap: z.record(z.string().regex(noteMapKey), z.number().int().min(0).max(127)).optional()
       .describe('Move notes to other keys before the instrument hears them. Keys are source MIDI notes, or * for every other note. Drum tracks from LMMS export at note 69, so a kick track needs { "*": 36 }, a snare { "*": 38 }, a ride { "*": 51 } and a crash { "*": 49 }.'),
     transpose: z.number().int().min(-48).max(48).default(0).describe('Semitones to shift every note, after noteMap. Notes that fall outside the preset range are reported in warnings.'),
-    noteRange: z.tuple([z.number().int().min(0).max(127), z.number().int().min(0).max(127)]).optional()
+    noteRange: z.array(z.number().int().min(0).max(127)).length(2).optional()
       .describe('The lowest and highest key the instrument plays, for the out-of-range warning. A dspreset supplies it by itself; give it for a vstpreset.'),
     width: z.number().min(0).max(1.5).default(1).describe("Stereo width of the instrument before the reverb: 0 is mono, 1 unchanged. Wide sampled pianos often need 0.5 to 0.7 to hold together in mono."),
     eq: z.array(z.object({

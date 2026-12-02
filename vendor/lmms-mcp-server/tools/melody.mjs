@@ -273,7 +273,11 @@ export function register({ tool, z, moduleGuidance }) {
   moduleGuidance.push('For a tune that sounds played rather than generated, use write_melody: it states one idea, answers it, builds to a single climax and breathes between phrases. Pair it with write_accompaniment and pass the returned patterns to create_project. Use develop_motif to vary a tune you already have.');
   const chordsArg = z.union([z.string().min(1).max(2000), z.array(z.string().min(1).max(40)).min(1).max(128)])
     .describe('One entry per bar, looped to fill the piece. "Dm" fills a bar and "F C" splits it. A string may separate bars with |.');
-  const cell = z.array(z.tuple([z.number().int().min(0).max(191), z.number().int().min(6).max(192)])).min(2).max(12);
+  // PATCH（见 vendor/lmms-mcp-server/PATCHES.md）：z.tuple → length-2 数组。
+  // 元组会产出数组形式的 items（draft-07 写法），被 OpenAI 系 API 的 JSON Schema
+  // 2020-12 元校验拒绝并炸掉整轮请求；refine 保留原逐位约束 [tick 0-191, length 6-192]。
+  const cell = z.array(z.array(z.number().int().min(0).max(192)).length(2)).min(2).max(12)
+    .refine((cells) => cells.every(([tick, length]) => tick <= 191 && length >= 6), 'rhythm cells are [tick 0-191, length 6-192]');
   tool('write_melody', 'Write a phrase-based melody over a chord progression. One short idea is stated, answered, developed to a single climax and closed, with a rest after every phrase, chord tones on strong beats, velocities that swell and taper with each phrase, and optional grace notes. Returns a ready pattern of raw notes plus the motif and the phrase plan. Seeded: the same seed gives the same tune.', {
     key: z.string().min(1).max(30).describe('Tonic and mode, for example "D minor" or "Bb major".'),
     chords: chordsArg, bars: z.number().int().min(1).max(64),
