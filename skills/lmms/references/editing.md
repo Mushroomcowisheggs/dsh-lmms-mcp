@@ -21,7 +21,7 @@
 
 - **序列**（`add_notes(sequence=…)`）：`C4:1` 一拍 · `r:0.5` 休止 · `[C4 E4 G4]:2` 和弦 · `E4` 沿用前时值 · `q/e/s/h/w` 字母时值 · `C4:1@120` 力度 · `|` 忽略。
 - **和弦**（`add_chords`）：`"Am F C G"` 一拍一个符号；`style`：block/pulse/arp/bass。
-- **步进格**（`set_beat`）：一字符一十六分——`x` 击打、`X` 重音、`o` 弱音、`.` 空。
+- **步进格**（`set_beat`）：一字符一十六分，一小节的字符数随拍号（4/4 为 16、3/4 为 12）——`x` 击打、`X` 重音、`o` 弱音、`.` 空，多小节用 `|` 分隔。pattern 取 1 小节，段落由 `arrange_pattern(..., length_bars=N)` 循环铺开；fill / 切分各做独立的 1 小节 pattern。行音量按「步进力度 100」标定，取原素材的 力度 × 原轨音量。详见 `arranging.md`。
 - **notes 原始格式**：`{"pitch": "C4", "start": 0, "length": 1, "velocity": 100, "pan": 0}`；`"pitches": [...]` 即和弦；短形式 `["C4", 0, 1, 90]`。
 
 ## 常用流程
@@ -42,6 +42,7 @@ save_project() → render_project(format="wav")
 
 ## 注意
 
+- 编曲与曲式（把素材发展成完整长度）、Beat/Bassline 的组织方式见 `arranging.md`。
 - 音色别名可用：`3osc`/`sampler`/`zyn`/`sf2`/`kick`/`303` 等（`describe_plugin` 查参数）。
 - 效果 18 种内置；LADSPA/LV2/VST 保留但不能新建。1.3 专属（`compressor`/`lomm`/`dispersion` 等）在 1.2 工程里会被标注。
 - `validate_project` 会指出「这条轨会静音因为…」类问题；`get_environment` 看插件/采样探测结果。
